@@ -380,7 +380,7 @@ local function set_statusline_hls()
 	local tweak = function(name, overrides)
 		vim.api.nvim_set_hl(0, name, vim.tbl_extend("force", get(name), overrides))
 	end
-	for _, hl in ipairs({ "StatusLine", "StatusLineNC", "MiniStatuslineFilename", "MiniStatuslineInactive" }) do
+	for _, hl in ipairs({ "StatusLine", "StatusLineNC", "MiniStatuslineFilename", "MiniStatuslineInactive", "TabLineFill" }) do
 		tweak(hl, { bg = "NONE", ctermbg = "NONE" })
 	end
 	tweak("MiniStatuslineDevinfo", { bg = inner_pill_bg })
@@ -393,15 +393,12 @@ local function set_statusline_hls()
 end
 
 local function pill(hl, strings)
-	if table.concat(strings) == "" then
+	local text = table.concat(vim.tbl_filter(function(x) return x ~= "" end, strings), " ")
+	if text == "" then
 		return ""
 	end
 	local cap = "%#" .. hl .. "Cap#"
-	return cap
-		.. pill_caps[1]
-		.. MiniStatusline.combine_groups({ { hl = hl, strings = strings } })
-		.. cap
-		.. pill_caps[2]
+	return cap .. pill_caps[1] .. "%#" .. hl .. "# " .. text .. " " .. cap .. pill_caps[2]
 end
 
 MiniStatusline.setup({
@@ -1373,35 +1370,17 @@ later(function()
 	vim.keymap.set("n", "]t", "<Cmd>tabnext<CR>", { desc = "Next tab", silent = true })
 	vim.keymap.set("n", "[t", "<Cmd>tabprevious<CR>", { desc = "Previous tab", silent = true })
 
-	local tabs_bg = "#181816"
-	vim.api.nvim_set_hl(0, "TabLine", { bg = tabs_bg, fg = "#6c7086" })
-	vim.api.nvim_set_hl(0, "TabLineFill", { bg = tabs_bg })
-	vim.api.nvim_set_hl(0, "TabLineSel", { bg = tabs_bg, fg = "#cdd6f4" })
-	vim.api.nvim_set_hl(0, "TabLineTmuxAccent", { bg = tabs_bg, fg = "#b4befe" })
+	vim.o.tabline = "%!v:lua.PillTabline()"
 
-	vim.o.tabline = "%!v:lua.TmuxTabline()"
-
-	function _G.TmuxTabline()
-		local s = "%#TabLineFill#"
-		local tabs = vim.api.nvim_list_tabpages()
+	function _G.PillTabline()
 		local current = vim.api.nvim_get_current_tabpage()
-
-		for i, tab in ipairs(tabs) do
-			local is_active = (tab == current)
-
-			s = s .. "%" .. i .. "T"
-
-			if is_active then
-				s = s .. "%#TabLineTmuxAccent#⌞"
-				s = s .. "%#TabLineSel#" .. i
-				s = s .. "%#TabLineTmuxAccent#⌝"
-			else
-				s = s .. "%#TabLine# " .. i .. " "
-			end
-		end
-
-		s = s .. "%#TabLineFill#%T"
-		return s
+		local tabs = vim.iter(ipairs(vim.api.nvim_list_tabpages()))
+			:map(function(i, tab)
+				local hl = tab == current and "MiniStatuslineModeNormal" or "MiniStatuslineDevinfo"
+				return "%" .. i .. "T" .. pill(hl, { tostring(i) })
+			end)
+			:totable()
+		return "%#TabLineFill#" .. table.concat(tabs, "%#TabLineFill# ") .. "%#TabLineFill#%T"
 	end
 end)
 -- }}}
